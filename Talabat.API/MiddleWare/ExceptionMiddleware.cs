@@ -1,0 +1,46 @@
+﻿using System.Net;
+using System.Text.Json;
+using Talabat.API.Errors;
+
+namespace Talabat.API.MiddleWare
+{
+    public class ExceptionMiddleware
+    {
+        private readonly RequestDelegate next;
+        private readonly ILogger<ExceptionMiddleware> logger;
+        private readonly IHostEnvironment env;
+
+        public ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddleware> logger, IHostEnvironment env)
+        {
+            this.next = next;
+            this.logger = logger;
+            this.env = env;
+        }
+
+        public async Task InvokeAsync(HttpContext httpContext )
+        {
+            try
+            {
+                await next.Invoke(httpContext);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, ex.Message);
+
+                //Header
+                httpContext.Response.ContentType = "application/json";
+                httpContext.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+
+                //Body
+                var response = env.IsDevelopment() ?
+                    new ApiExceptionResponse((int)HttpStatusCode.InternalServerError, ex.Message, ex.StackTrace) :
+                    new ApiExceptionResponse((int)HttpStatusCode.InternalServerError);
+
+                var jsonSer = JsonSerializer.Serialize(response);
+
+                await httpContext.Response.WriteAsync(jsonSer);
+
+            }
+        }
+    }
+}
